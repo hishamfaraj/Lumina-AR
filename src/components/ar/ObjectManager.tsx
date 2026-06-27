@@ -6,7 +6,7 @@
 import React, { useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { RigidBody, MeshCollider } from "@react-three/rapier";
-import { MeshTransmissionMaterial } from "@react-three/drei";
+import { MeshTransmissionMaterial, Trail } from "@react-three/drei";
 import { Color, Vector3, Mesh } from "three";
 import { collisionAudio } from "../../utils/audioSynth";
 import { ShapeConfig, MaterialConfig, INTERACTIVE_SHAPES, OBJECT_MATERIALS, PHYSICS_CONFIG } from "../../config/arConfig";
@@ -19,15 +19,28 @@ export interface SandboxObject {
   size: number;
   mass: number;
   restitution: number;
+  isSleeping?: boolean;
 }
 
 interface ObjectItemProps {
   data: SandboxObject;
   viewportWidth: number;
   onRemove: (id: string) => void;
+  onSleepChange?: (id: string, isSleeping: boolean) => void;
+  onCollisionExplosion?: (
+    position: { x: number; y: number; z: number },
+    normal: { x: number; y: number; z: number },
+    color: string
+  ) => void;
 }
 
-const ObjectItem: React.FC<ObjectItemProps> = ({ data, viewportWidth, onRemove }) => {
+const ObjectItem: React.FC<ObjectItemProps> = ({
+  data,
+  viewportWidth,
+  onRemove,
+  onSleepChange,
+  onCollisionExplosion,
+}) => {
   const rigidBodyRef = useRef<any>(null);
   const meshRef = useRef<Mesh | null>(null);
 
@@ -49,6 +62,39 @@ const ObjectItem: React.FC<ObjectItemProps> = ({ data, viewportWidth, onRemove }
 
     // Trigger synthesis of material-based procedural audio
     collisionAudio.playCollisionSound(data.materialId, speed, shapeConfig.mass, pan);
+
+    // Trigger particle explosion at collision normal
+    if (onCollisionExplosion) {
+      const rbTranslation = rigidBodyRef.current.translation();
+      let contactPoint = { x: rbTranslation.x, y: rbTranslation.y, z: rbTranslation.z };
+      let contactNormal = { x: 0, y: 1, z: 0 }; // default up
+
+      if (event.manifold) {
+        try {
+          if (event.manifold.normal) {
+            const norm = event.manifold.normal();
+            contactNormal = { x: norm.x, y: norm.y, z: norm.z };
+          }
+          if (event.manifold.numContacts && event.manifold.numContacts() > 0) {
+            const contact = event.manifold.solverContact(0);
+            if (contact) {
+              contactPoint = {
+                x: contact.x ?? rbTranslation.x,
+                y: contact.y ?? rbTranslation.y,
+                z: contact.z ?? rbTranslation.z
+              };
+            }
+          }
+        } catch (e) {
+          console.warn("Error parsing contact manifold detail:", e);
+        }
+      }
+
+      // Only explode for significant speeds
+      if (speed > 0.1) {
+        onCollisionExplosion(contactPoint, contactNormal, materialConfig.color);
+      }
+    }
   };
 
   useFrame((state) => {
@@ -161,14 +207,26 @@ const ObjectItem: React.FC<ObjectItemProps> = ({ data, viewportWidth, onRemove }
       position={data.position}
       restitution={data.restitution}
       friction={shapeConfig.friction}
-      linearDamping={0.15}
-      angularDamping={0.2}
+      // Configure settings to enable aggressive sleeping for optimized performance
+      linearDamping={0.4}
+      angularDamping={0.4}
+      canSleep={true}
+      onSleep={() => onSleepChange?.(data.id, true)}
+      onWake={() => onSleepChange?.(data.id, false)}
       onCollisionEnter={handleCollision}
     >
-      <mesh ref={meshRef} castShadow receiveShadow>
-        {renderGeometry()}
-        {renderMaterial()}
-      </mesh>
+      <Trail
+        width={data.size * 0.12}
+        length={12}
+        decay={1.2}
+        color={new Color(materialConfig.color)}
+        local={false}
+      >
+        <mesh ref={meshRef} castShadow receiveShadow>
+          {renderGeometry()}
+          {renderMaterial()}
+        </mesh>
+      </Trail>
     </RigidBody>
   );
 };
@@ -176,9 +234,20 @@ const ObjectItem: React.FC<ObjectItemProps> = ({ data, viewportWidth, onRemove }
 interface ObjectManagerProps {
   objects: SandboxObject[];
   onRemoveObject: (id: string) => void;
+  onSleepChange?: (id: string, isSleeping: boolean) => void;
+  onCollisionExplosion?: (
+    position: { x: number; y: number; z: number },
+    normal: { x: number; y: number; z: number },
+    color: string
+  ) => void;
 }
 
-export const ObjectManager: React.FC<ObjectManagerProps> = ({ objects, onRemoveObject }) => {
+export const ObjectManager: React.FC<ObjectManagerProps> = ({
+  objects,
+  onRemoveObject,
+  onSleepChange,
+  onCollisionExplosion,
+}) => {
   const { viewport } = useThree();
 
   return (
@@ -189,6 +258,8 @@ export const ObjectManager: React.FC<ObjectManagerProps> = ({ objects, onRemoveO
           data={obj}
           viewportWidth={viewport.width}
           onRemove={onRemoveObject}
+          onSleepChange={onSleepChange}
+          onCollisionExplosion={onCollisionExplosion}
         />
       ))}
     </group>

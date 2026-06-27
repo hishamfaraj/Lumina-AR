@@ -3,13 +3,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from "react";
+import React, { useState } from "react";
 import { Physics } from "@react-three/rapier";
 import { Environment, ContactShadows } from "@react-three/drei";
+import { EffectComposer, Bloom } from "@react-three/postprocessing";
 import { useHandTracking } from "../../context/HandTrackingContext";
 import { HandVisualizer } from "../handtracking/HandVisualizer";
 import { FingerColliders } from "../physics/FingerColliders";
 import { ObjectManager, SandboxObject } from "./ObjectManager";
+import { ParticleSystem } from "./ParticleSystem";
 import { PHYSICS_CONFIG } from "../../config/arConfig";
 
 interface ARSceneProps {
@@ -18,6 +20,7 @@ interface ARSceneProps {
   handDepthOffset: number;
   isMirrored: boolean;
   debugMode: boolean;
+  onSleepChange?: (id: string, isSleeping: boolean) => void;
 }
 
 export const ARScene: React.FC<ARSceneProps> = ({
@@ -26,8 +29,32 @@ export const ARScene: React.FC<ARSceneProps> = ({
   handDepthOffset,
   isMirrored,
   debugMode,
+  onSleepChange,
 }) => {
   const { hands } = useHandTracking();
+
+  // Active particle explosions state
+  const [bursts, setBursts] = useState<
+    { id: string; position: { x: number; y: number; z: number }; normal: { x: number; y: number; z: number }; color: string }[]
+  >([]);
+
+  // Callback to trigger collision explosion effects
+  const handleCollisionExplosion = (
+    position: { x: number; y: number; z: number },
+    normal: { x: number; y: number; z: number },
+    color: string
+  ) => {
+    const newBurstId = Math.random().toString(36).substring(2, 9);
+    setBursts((prev) => [
+      ...prev,
+      { id: newBurstId, position, normal, color },
+    ]);
+
+    // Cleanup particle burst after 1 second to conserve GPU memory
+    setTimeout(() => {
+      setBursts((prev) => prev.filter((b) => b.id !== newBurstId));
+    }, 1000);
+  };
 
   // Extract Left and Right hand data safely from the context
   const leftHand = hands.find((h) => h.handedness === "Left");
@@ -65,9 +92,13 @@ export const ARScene: React.FC<ARSceneProps> = ({
         maxCcdSubsteps={PHYSICS_CONFIG.substeps}
         debug={debugMode}
       >
-
         {/* Real-time Interactive Dynamic Shapes */}
-        <ObjectManager objects={objects} onRemoveObject={onRemoveObject} />
+        <ObjectManager
+          objects={objects}
+          onRemoveObject={onRemoveObject}
+          onSleepChange={onSleepChange}
+          onCollisionExplosion={handleCollisionExplosion}
+        />
 
         {/* Kinematic Finger Colliders synchronized with physical hands */}
         <FingerColliders
@@ -97,6 +128,19 @@ export const ARScene: React.FC<ARSceneProps> = ({
           handDepthOffset={handDepthOffset}
         />
       )}
+
+      {/* 6. Dynamic collision-triggered 3D Particle explosion overlay */}
+      <ParticleSystem bursts={bursts} />
+
+      {/* 7. Postprocessing with a high-quality Bloom layer reacting to ambient shaders and emissive glow */}
+      <EffectComposer>
+        <Bloom
+          intensity={1.8}
+          luminanceThreshold={0.15}
+          luminanceSmoothing={0.8}
+          mipmapBlur={true}
+        />
+      </EffectComposer>
     </group>
   );
 };

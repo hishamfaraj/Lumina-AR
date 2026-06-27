@@ -90,6 +90,13 @@ function ARAppContent() {
     setObjects([]);
   };
 
+  // Handle sleeping state from Rapier rigid body events
+  const handleSleepChange = (id: string, isSleeping: boolean) => {
+    setObjects((prev) =>
+      prev.map((o) => (o.id === id ? { ...o, isSleeping } : o))
+    );
+  };
+
   // Spawn a continuous cascading fountain of items
   const triggerFountain = () => {
     const shapes = Object.keys(INTERACTIVE_SHAPES);
@@ -225,6 +232,7 @@ function ARAppContent() {
             handDepthOffset={handDepthOffset}
             isMirrored={facingMode === "user"}
             debugMode={debugMode}
+            onSleepChange={handleSleepChange}
           />
         </Canvas>
       </div>
@@ -247,6 +255,7 @@ function ARAppContent() {
         {debugMode && (
           <DebugPanel
             physicsCount={objects.length}
+            objects={objects}
             facingMode={facingMode}
             handDepthOffset={handDepthOffset}
             isOpen={debugMode}

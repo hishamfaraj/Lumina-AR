@@ -6,9 +6,11 @@
 import React from "react";
 import { motion } from "motion/react";
 import { useHandTracking } from "../../context/HandTrackingContext";
+import { SandboxObject } from "../ar/ObjectManager";
 
 interface DebugPanelProps {
   physicsCount: number;
+  objects?: SandboxObject[];
   facingMode: string;
   handDepthOffset: number;
   isOpen: boolean;
@@ -16,6 +18,7 @@ interface DebugPanelProps {
 
 export const DebugPanel: React.FC<DebugPanelProps> = ({
   physicsCount,
+  objects = [],
   facingMode,
   handDepthOffset,
   isOpen,
@@ -23,6 +26,9 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({
   const { hands, fps, inferenceTime, isReady } = useHandTracking();
 
   if (!isOpen) return null;
+
+  const sleepingCount = objects.filter((o) => o.isSleeping).length;
+  const activeCount = physicsCount - sleepingCount;
 
   return (
     <motion.div
@@ -63,7 +69,9 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({
 
         <div className="flex justify-between items-center">
           <span className="text-neutral-500">Active Rigids:</span>
-          <span className="text-neutral-300 font-medium">{physicsCount} bodies</span>
+          <span className="text-neutral-300 font-medium">
+            {activeCount} active / {sleepingCount} sleeping
+          </span>
         </div>
 
         <div className="flex justify-between items-center">
@@ -75,6 +83,36 @@ export const DebugPanel: React.FC<DebugPanelProps> = ({
           <span className="text-neutral-500">AR Depth Calib:</span>
           <span className="text-neutral-300">{handDepthOffset.toFixed(2)}m</span>
         </div>
+
+        {/* Sandbox Objects Sleep States Breakdown */}
+        {objects.length > 0 && (
+          <div className="border-t border-white/5 pt-3 mt-3 space-y-2">
+            <span className="text-[10px] uppercase text-white/30 tracking-widest font-bold block">
+              Physical Body sleep status
+            </span>
+            <div className="grid grid-cols-2 gap-1.5 max-h-36 overflow-y-auto pr-1">
+              {objects.map((obj) => (
+                <div
+                  key={obj.id}
+                  className="bg-white/5 rounded-lg p-1.5 border border-white/5 flex items-center justify-between text-[10px]"
+                >
+                  <span className="text-neutral-300 capitalize truncate max-w-[70px]">
+                    {obj.shape}
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-[4px] text-[8px] font-bold uppercase tracking-wider ${
+                      obj.isSleeping
+                        ? "bg-neutral-800 text-neutral-400"
+                        : "bg-emerald-950 text-emerald-400 border border-emerald-500/20"
+                    }`}
+                  >
+                    {obj.isSleeping ? "Asleep" : "Active"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Individual Tracked Hands breakdown */}
         {hands.length > 0 && (
