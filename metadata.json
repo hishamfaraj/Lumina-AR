@@ -1,0 +1,6 @@
+{
+  "name": "Lumina AR",
+  "description": "An advanced, high-performance browser-based AR physics sandbox using MediaPipe hand tracking, React Three Fiber, and Rapier physics to interact with 3D objects in real time.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
